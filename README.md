@@ -1,8 +1,7 @@
 # Equipment Lending Library
 
-Checkpoint 4 adds server-side equipment search and filtering by name, category,
-condition, and availability/status, including clear empty-result and invalid-
-filter responses.
+The Equipment Lending Library supports equipment browsing, search and
+filtering, equipment and loan management, returns, and maintenance workflows.
 
 ## Technology and testing
 
@@ -83,6 +82,26 @@ sudo reboot
 ```
 
 After the instance returns, reload the live URL without logging in again.
+
+### Recreate deployment on a fresh EC2 instance
+
+On a new Ubuntu EC2 instance, allow inbound TCP 22 and 80 in its security
+group. From the repository root on the laptop, replace `PUBLIC_IP` with the
+new instance address:
+
+```bash
+scp -i ~/keys/mykey.pem -r deploy ubuntu@PUBLIC_IP:~
+ssh -i ~/keys/mykey.pem ubuntu@PUBLIC_IP
+sudo bash deploy/setup-ec2.sh
+exit
+./deploy/deploy.sh -h PUBLIC_IP -i ~/keys/mykey.pem
+curl --fail http://PUBLIC_IP/api/health
+```
+
+The deploy script transfers source and rebuilds the binary on the server. It
+does not transfer or overwrite `data/equipment.db`; existing server data is
+preserved. The application initializes the database and seeds its demo records
+on first startup.
 
 Never commit `.pem` keys or `.env` files. They are ignored by this repository.
 
@@ -237,9 +256,35 @@ lending workflows.
 
 ## Automated testing
 
-The project will use the Unity C unit-testing framework. The test suite will
-cover database initialization and operations, equipment creation and updates,
-search and filtering, input validation, loan creation, equipment returns,
-maintenance records, and rules preventing unavailable equipment from being
-borrowed. Tests will run locally and again against the deployed EC2
-application.
+Run the database unit tests from the repository root on Ubuntu/Debian:
+
+```bash
+bash tests/run_tests.sh
+```
+
+The runner downloads the pinned Unity C test framework (`v2.6.1`) into a
+temporary directory, compiles with warnings treated as errors, and removes its
+temporary files when it exits. It tests idempotent database initialization and
+seeding, equipment CRUD and search, loans/returns, unavailable-equipment
+rules, maintenance completion, dashboard statistics, and loan history. It
+requires GCC, curl, and SQLite development headers/library (`libsqlite3-dev`).
+
+Before a checkpoint deployment, run both:
+
+```bash
+bash tests/run_tests.sh
+bash -n start.sh deploy/deploy.sh deploy/setup-ec2.sh tests/run_tests.sh tests/smoke_test.sh
+```
+
+For EC2 deployment validation, use the fresh-instance procedure above, then
+run the non-mutating route smoke test:
+
+```bash
+bash tests/smoke_test.sh http://PUBLIC_IP
+```
+
+It checks health, database initialization, all seven UI routes, and equipment
+search. Then create a test equipment record in `/manage`, confirm it appears in
+the catalog, and confirm the record remains after restarting the service. Run
+these checks on a disposable test instance before using them against the
+production EC2 instance.

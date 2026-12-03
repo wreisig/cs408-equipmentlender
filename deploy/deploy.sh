@@ -33,6 +33,7 @@ ssh_options=(-i "$identity" -o StrictHostKeyChecking=accept-new)
 if command -v rsync >/dev/null 2>&1; then
   rsync -az --delete \
     --exclude '.git/' --exclude '*.pem' --exclude '.env' \
+    --exclude 'data/equipment.db' \
     -e "ssh ${ssh_options[*]}" \
     "$root/" "ubuntu@${host}:/opt/equipment-library/"
 else
@@ -40,7 +41,9 @@ else
     echo "This script requires rsync, or tar as a fallback, on your laptop." >&2
     exit 1
   fi
-  tar --exclude='.git' --exclude='*.pem' --exclude='.env' -czf - -C "$root" . |
+  tar --exclude='.git' --exclude='*.pem' --exclude='.env' \
+    --exclude='data/equipment.db' --exclude='./data/equipment.db' \
+    -czf - -C "$root" . |
     ssh "${ssh_options[@]}" "ubuntu@${host}" \
       'mkdir -p /opt/equipment-library && tar -xzf - -C /opt/equipment-library'
 fi
